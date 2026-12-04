@@ -4,10 +4,11 @@
 # indicateurs (étape 2), modèle et seuil (étape 3).
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score, roc_auc_score
+from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score, roc_auc_score, roc_curve
 
 st.set_page_config(page_title="Annulations hôtelières", layout="wide")
 
@@ -130,6 +131,29 @@ m4.metric("Rappel au seuil 0,7", pc(recall_score(y_test, prevision_test)))
 m5.metric("AUC (tous seuils)", fr(roc_auc_score(y_test, proba_test), 2))
 vn, fp, fn, vp = confusion_matrix(y_test, prevision_test).ravel()
 st.caption(f"Au seuil de 0,7 : {fr(fp)} fausses alertes sur les {fr(len(y_test))} réservations de 2017.")
+
+# Courbe ROC : rappel et taux de fausses alertes pour tous les seuils possibles
+with st.expander("Voir la courbe ROC du modèle"):
+    taux_fp, taux_vp, _ = roc_curve(y_test, proba_test)
+    fig, ax = plt.subplots(figsize=(5.5, 4.5))
+    ax.plot(taux_fp, taux_vp, color="#257de0", linewidth=2,
+            label=f"Notre modèle (AUC = {fr(roc_auc_score(y_test, proba_test), 2)})")
+    ax.plot([0, 1], [0, 1], color="#999999", linestyle="--", label="Hasard (AUC = 0,5)")
+    # On place nos seuils sur la courbe
+    for s in [0.4, 0.5, 0.7]:
+        prevu = proba_test >= s
+        x = (prevu & (y_test == 0)).sum() / (y_test == 0).sum()    # taux de fausses alertes
+        yv = (prevu & (y_test == 1)).sum() / (y_test == 1).sum()   # rappel
+        ax.plot(x, yv, "o", color="#f47230")
+        ax.annotate(f"seuil {s}".replace(".", ","), (x, yv), textcoords="offset points", xytext=(8, -12))
+    ax.set_xlabel("Taux de fausses alertes (part des non-annulées signalées)")
+    ax.set_ylabel("Rappel (part des annulations trouvées)")
+    ax.grid(color="#e7e7e7")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(loc="lower right")
+    st.pyplot(fig)
+    st.caption("Chaque point de la courbe correspond à un seuil. Plus la courbe monte vite vers le haut, "
+               "meilleur est le modèle ; la diagonale correspond à un tirage au hasard.")
 
 with st.form("reservation"):
     st.markdown("**Caractéristiques de la réservation** (connues le jour de la réservation)")
