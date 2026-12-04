@@ -108,7 +108,9 @@ g1, g2 = st.columns(2)
 with g1:
     st.subheader("CA réalisé par mois (€)")
     ca_mois = venues.groupby(["annee_mois", "hotel"])["ca"].sum().unstack()
-    st.line_chart(ca_mois)
+    # Mêmes couleurs que dans le notebook : Lisbonne en bleu, Algarve en orange
+    couleurs = {"Lisbonne": "#257de0", "Algarve": "#f47230"}
+    st.line_chart(ca_mois, color=[couleurs[h] for h in ca_mois.columns])
 with g2:
     st.subheader("Taux d'annulation selon le délai de réservation (%)")
     classes = pd.cut(selection["delai_reservation"], [-1, 7, 30, 90, 180, 365, 800],
