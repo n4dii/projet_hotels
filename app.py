@@ -1,18 +1,18 @@
-# =============================================================================
 # Tableau de bord · Les annulations de deux hôtels (Lisbonne et Algarve)
 # Master 1 CGAO · IA et Machine Learning · étape 4 du projet
 # Reprend exactement les choix du notebook : nettoyage (étape 1),
 # indicateurs (étape 2), modèle et seuil (étape 3).
-# =============================================================================
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score
+from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score, roc_auc_score
 
 st.set_page_config(page_title="Annulations hôtelières", layout="wide")
 
 
-# ----- Mise en forme des nombres à la française (comme dans le notebook) -----
+# Mise en forme des nombres à la française (comme dans le notebook)
 def fr(nombre, decimales=0):
     return f"{nombre:,.{decimales}f}".replace(",", " ").replace(".", ",")
 
@@ -21,10 +21,19 @@ def pc(proportion):
     return f"{100 * proportion:.1f}".replace(".", ",") + " %"
 
 
-# ----- 1. Les données : chargement et nettoyage (étape 1 du notebook) -----
+# 1. Les données : chargement et nettoyage (étape 1 du notebook)
 @st.cache_data  # le fichier n'est lu et nettoyé qu'une fois, puis gardé en mémoire
 def charger_donnees():
-    donnees = pd.read_csv("reservations_hotels.csv")
+    # On cherche le fichier à côté de app.py, puis dans le dossier parent
+    dossier = Path(__file__).parent
+    for chemin in [dossier / "reservations_hotels.csv", dossier.parent / "reservations_hotels.csv"]:
+        if chemin.exists():
+            return preparer(pd.read_csv(chemin))
+    st.error("Fichier reservations_hotels.csv introuvable : il doit être dans le même dossier que app.py.")
+    st.stop()
+
+
+def preparer(donnees):
     # Les anomalies retirées en 1.6
     prix_negatif = donnees["prix_nuit"] < 0
     prix_demesure = donnees["prix_nuit"] > 1000
@@ -38,7 +47,7 @@ def charger_donnees():
 
 propres = charger_donnees()
 
-# ----- 2. Le modèle (étape 3 du notebook) -----
+# 2. Le modèle (étape 3 du notebook)
 COLONNES = ["hotel", "mois", "delai_reservation", "nuits", "adultes", "enfants",
             "segment", "type_client", "client_habitue", "annulations_precedentes",
             "depot", "prix_nuit", "demandes_speciales"]
@@ -60,7 +69,7 @@ def entrainer_modele(propres):
 
 modele, colonnes_X, y_test, proba_test = entrainer_modele(propres)
 
-# ----- 3. Les filtres, dans la barre latérale -----
+# 3. Les filtres, dans la barre latérale
 st.sidebar.header("Filtres")
 hotels = st.sidebar.multiselect("Hôtel", ["Lisbonne", "Algarve"], default=["Lisbonne", "Algarve"])
 mois_disponibles = sorted(propres["annee_mois"].unique())
@@ -71,7 +80,7 @@ st.sidebar.caption("Les filtres s'appliquent aux indicateurs, pas au modèle.")
 selection = propres[propres["hotel"].isin(hotels)
                     & (propres["annee_mois"] >= debut) & (propres["annee_mois"] <= fin)]
 
-# ----- 4. Les indicateurs (définitions de la question 2.1) -----
+# 4. Les indicateurs (définitions de la question 2.1)
 st.title("Les annulations de deux hôtels portugais")
 st.caption(f"Arrivées de {debut} à {fin} · {', '.join(hotels) if hotels else 'aucun hôtel'}")
 
@@ -93,7 +102,7 @@ c5.metric("CA des réservations annulées", fr(annulees["ca"].sum()) + " €")
 st.caption("CA réalisé : prix × nuits des réservations non annulées, estimé (pas un montant encaissé). "
            "CA annulé : montant potentiel ; une partie a pu être compensée (dépôts, chambres revendues).")
 
-# ----- 5. Les graphiques -----
+# 5. Les graphiques
 g1, g2 = st.columns(2)
 with g1:
     st.subheader("CA réalisé par mois (€)")
@@ -106,19 +115,21 @@ with g2:
     taux_delai = selection.groupby(classes, observed=True)["annulee"].mean() * 100
     st.bar_chart(taux_delai)
 
-# ----- 6. L'outil de prévision -----
+# 6. L'outil de prévision
 st.header("Prévoir l'annulation d'une réservation")
 
 st.markdown(f"Modèle : régression logistique entraînée sur les arrivées avant 2017, "
             f"testée sur les {fr(len(y_test))} arrivées de 2017.")
-m1, m2, m3, m4 = st.columns(4)
+m1, m2, m3, m4, m5 = st.columns(5)
 prevision_test = (proba_test >= SEUIL_SURRESERVATION).astype(int)
 m1.metric("Exactitude au seuil 0,5", pc(accuracy_score(y_test, (proba_test >= 0.5).astype(int))))
 m2.metric("Référence (personne n'annule)", pc((y_test == 0).mean()))
 m3.metric("Précision au seuil 0,7", pc(precision_score(y_test, prevision_test)))
 m4.metric("Rappel au seuil 0,7", pc(recall_score(y_test, prevision_test)))
+# AUC : qualité du modèle tous seuils confondus (0,5 = hasard, 1 = parfait)
+m5.metric("AUC (tous seuils)", fr(roc_auc_score(y_test, proba_test), 2))
 vn, fp, fn, vp = confusion_matrix(y_test, prevision_test).ravel()
-st.caption(f"Au seuil de 0,7 : {fr(fp)} fausses alertes et {fr(fn)} annulations manquées en 2017.")
+st.caption(f"Au seuil de 0,7 : {fr(fp)} fausses alertes sur les {fr(len(y_test))} réservations de 2017.")
 
 with st.form("reservation"):
     st.markdown("**Caractéristiques de la réservation** (connues le jour de la réservation)")
