@@ -123,16 +123,25 @@ st.header("Prévoir l'annulation d'une réservation")
 
 st.markdown(f"Modèle : régression logistique entraînée sur les arrivées avant 2017, "
             f"testée sur les {fr(len(y_test))} arrivées de 2017.")
-m1, m2, m3, m4, m5 = st.columns(5)
-prevision_test = (proba_test >= SEUIL_SURRESERVATION).astype(int)
+# La qualité générale du modèle
+m1, m2, m3 = st.columns(3)
 m1.metric("Exactitude au seuil 0,5", pc(accuracy_score(y_test, (proba_test >= 0.5).astype(int))))
 m2.metric("Référence (personne n'annule)", pc((y_test == 0).mean()))
-m3.metric("Précision au seuil 0,7", pc(precision_score(y_test, prevision_test)))
-m4.metric("Rappel au seuil 0,7", pc(recall_score(y_test, prevision_test)))
 # AUC : qualité du modèle tous seuils confondus (0,5 = hasard, 1 = parfait)
-m5.metric("AUC (tous seuils)", fr(roc_auc_score(y_test, proba_test), 2))
+m3.metric("AUC (tous seuils)", fr(roc_auc_score(y_test, proba_test), 2))
+
+# Les deux seuils recommandés en 3.7 : 0,7 pour la surréservation, 0,4 pour la relance
+prevision_test = (proba_test >= SEUIL_SURRESERVATION).astype(int)
+prevision_relance = (proba_test >= SEUIL_RELANCE).astype(int)
+s1, s2, s3, s4 = st.columns(4)
+s1.metric("Précision · seuil 0,7 (surréservation)", pc(precision_score(y_test, prevision_test)))
+s2.metric("Rappel · seuil 0,7", pc(recall_score(y_test, prevision_test)))
+s3.metric("Précision · seuil 0,4 (relance)", pc(precision_score(y_test, prevision_relance)))
+s4.metric("Rappel · seuil 0,4", pc(recall_score(y_test, prevision_relance)))
 vn, fp, fn, vp = confusion_matrix(y_test, prevision_test).ravel()
-st.caption(f"Au seuil de 0,7 : {fr(fp)} fausses alertes sur les {fr(len(y_test))} réservations de 2017.")
+fp_relance = confusion_matrix(y_test, prevision_relance).ravel()[1]
+st.caption(f"Sur les {fr(len(y_test))} réservations de 2017 : {fr(fp)} fausses alertes au seuil de 0,7, "
+           f"et {fr(fp_relance)} relances inutiles au seuil de 0,4.")
 
 # Courbe ROC : rappel et taux de fausses alertes pour tous les seuils possibles
 with st.expander("Voir la courbe ROC du modèle"):
