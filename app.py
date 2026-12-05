@@ -22,6 +22,13 @@ def pc(proportion):
     return f"{100 * proportion:.1f}".replace(".", ",") + " %"
 
 
+def euros(montant):
+    # Les gros montants en millions, pour qu'ils ne soient pas coupés à l'écran
+    if montant >= 1_000_000:
+        return fr(montant / 1_000_000, 2) + " M€"
+    return fr(montant) + " €"
+
+
 # 1. Les données : chargement et nettoyage (étape 1 du notebook)
 @st.cache_data  # le fichier n'est lu et nettoyé qu'une fois, puis gardé en mémoire
 def charger_donnees():
@@ -96,10 +103,11 @@ nuits_vendues = venues["nuits"].sum()
 
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Taux d'annulation", pc(selection["annulee"].mean()))
-c2.metric("CA réalisé (estimé)", fr(ca_realise) + " €")
+c2.metric("CA réalisé (estimé)", euros(ca_realise), help=f"Montant exact : {fr(ca_realise)} €")
 c3.metric("Nuits vendues", fr(nuits_vendues))
 c4.metric("Prix moyen par nuit", fr(ca_realise / nuits_vendues, 2) + " €" if nuits_vendues else "–")
-c5.metric("CA des réservations annulées", fr(annulees["ca"].sum()) + " €")
+c5.metric("CA des réservations annulées", euros(annulees["ca"].sum()),
+          help=f"Montant exact : {fr(annulees['ca'].sum())} €")
 st.caption("CA réalisé : prix × nuits des réservations non annulées, estimé (pas un montant encaissé). "
            "CA annulé : montant potentiel ; une partie a pu être compensée (dépôts, chambres revendues).")
 
